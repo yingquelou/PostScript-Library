@@ -1,0 +1,35 @@
+% 提供postscript字符串标准库外的常用操作
+
+% 以指定分隔符连接字符串数组
+% [str1…strn] str_sep
+/strJoin {
+    <<>> begin
+    /sep exch def
+    /arr exch def
+    1 {
+        /arrLen arr length def
+        /first arr 0 get def
+        arrLen 0 eq {() exit} bind  if
+        arrLen 1 eq {first exit} bind  if
+
+        /sepLen sep length def
+        % 预分配缓存
+        0 arr {
+            length add
+        } bind  forall
+        arrLen 1 sub sepLen mul add
+        string /buffer exch def
+        /pos first length def
+        buffer 0 first putinterval
+
+        1 1 arrLen 1 sub {
+            arr exch get /item exch def
+            buffer pos sep putinterval
+            /pos pos sepLen add def
+            buffer pos item putinterval
+            /pos pos item length add def
+        } bind  for
+        buffer
+    } bind  repeat
+    end
+} bind  def

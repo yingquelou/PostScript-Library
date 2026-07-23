@@ -1,0 +1,36 @@
+/rangeCheck {
+    % num low up
+    % 判断num是否属于[low,up]
+    2 copy gt {exch} if
+    2 index ge {ge} {
+       pop pop false
+    } ifelse
+} def
+/transformFrom3Point {
+    % x1 y1 x2 y2 x3 y3
+    % 取原坐标系不共线的三点定义新坐标系：
+    % 取[x3 y3]为基点及基点到另两点[x1 y1]、[x2 y2]的基向量ex、ey.
+    % 函数旨在创建新坐标系到原坐标系的变换矩阵.
+    <<>> begin
+        /y3 exch def /x3 exch def
+        /y2 exch def /x2 exch def
+        /y1 exch def /x1 exch def
+        [
+            x1 x3 sub y1 y3 sub
+            x2 x3 sub y2 y3 sub
+            x3 y3
+        ]
+    end
+    % 变换矩阵
+} def
+/pointInRect {
+    % x y [ex1 ey1 ex2 ey2 ox oy]
+    % 取某平行四边形某顶点[ox oy]及从该顶点指向相邻顶点的向量[ex1 ey1]与[ex2 ey2];
+    % 函数旨在判断点[x y]是否存在于该平行四边形范围内.
+    itransform 0 1 rangeCheck {
+        0 1 rangeCheck
+    } {
+        pop false
+    } ifelse
+    % boolean
+} def

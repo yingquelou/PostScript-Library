@@ -1,0 +1,21 @@
+/buffer 256 string def
+/enumCategory {
+    <<>> begin
+        /Category exch def
+        /what false def
+        mark
+            (*) {
+                dup type /stringtype eq {
+                    cvn dup Category findresource
+                } {
+                  /what true def
+                } ifelse
+            } buffer Category resourceforall
+        what {]} {>>} ifelse
+    end
+} def
+<<
+(*) {
+    cvn dup enumCategory
+} buffer /Category resourceforall
+>>

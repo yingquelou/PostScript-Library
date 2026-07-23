@@ -1,0 +1,180 @@
+% PostScript Tokenizer & Debugger Step Helper
+% ============================================================
+
+% ============================================================
+% 辅助函数：往数组追加元素
+% ============================================================
+/append_to_array {
+    /elem exch def
+    /arr exch def
+    /new_arr arr length 1 add array def
+    0 1 arr length 1 sub {
+        /i exch def
+        new_arr i arr i get put
+    } for
+    new_arr arr length elem put
+    new_arr
+} def
+
+% ============================================================
+% 符号大纲提取 - ps_tokenize_outline（移除 type）
+% ============================================================
+/ps_tokenize_outline {
+    <<>> begin
+        /filepath exch def
+        /entries [] def
+
+        filepath (r) file /in exch def
+
+        {
+            in status {
+                /start_pos in fileposition def
+
+                in token {
+                    in status {
+                        /end_pos in fileposition def
+                    } if
+
+                    /entry <<>> def
+                    entry /start start_pos put
+                    entry /end end_pos put
+
+                    /entries entries entry append_to_array def
+
+                    % 关键：像 GS 那样执行 token！
+                    dup xcheck {
+                        dup type
+                        dup /arraytype ne exch
+                        /packedarraytype ne
+                        and
+                        {
+                            exec
+                        } if
+                    } if
+                } {
+                    exit
+                } ifelse
+            } {
+                exit
+            } ifelse
+        } loop
+
+        in closefile
+
+        <<
+            /PS_OUTLINE_START true
+            /entries entries
+            /PS_OUTLINE_END true
+        >> convertToJson
+    end
+} def
+
+% ============================================================
+% 完整 Tokenization - ps_tokenize_all
+% ============================================================
+/ps_tokenize_all {
+    <<>> begin
+        /src exch def
+        /steps [] def
+
+        src (r) file /sf exch def
+
+        {
+            sf status {
+                /start_pos sf fileposition def
+
+                sf token {
+                    sf status {
+                        /end_pos sf fileposition def
+                    } if
+
+                    /step <<>> def
+                    step /start start_pos put
+                    step /end end_pos put
+
+                    /steps steps step append_to_array def
+
+                    % 关键：像 GS 那样执行 token！
+                    dup xcheck {
+                        dup type
+                        dup /arraytype ne exch
+                        /packedarraytype ne
+                        and
+                        {
+                            exec
+                        } if
+                    } if
+                } {
+                    exit
+                } ifelse
+            } {
+                exit
+            } ifelse
+        } loop
+
+        sf closefile
+
+        <<
+            /PS_TOKENIZE_START true
+            /steps steps
+            /PS_TOKENIZE_END true
+        >> convertToJson
+    end
+} def
+
+% ============================================================
+% 调试步进操作 - 文件句柄复用模式
+% ============================================================
+/step_file null def
+/step_position 0 def
+
+/ps_open_source {
+    /fp exch def
+    step_file null ne {
+        step_file closefile
+    } if
+    fp (r) file dup /step_file exch def
+    0 dup /step_position exch def
+} def
+
+/ps_close_source {
+    step_file null ne {
+        step_file closefile
+        null dup /step_file exch def
+    } if
+} def
+
+/ps_step_next {
+    step_file null eq {
+        << /next null >> convertToJson
+    } {
+        step_position dup /start_pos exch def
+        step_file start_pos setfileposition
+
+        step_file token {
+            step_file status {
+                /end_pos step_file fileposition def
+            } if
+            end_pos dup /step_position exch def
+
+            /step <<>> def
+            step /start start_pos put
+            step /end end_pos put
+
+            % 关键：执行 token！
+            dup xcheck {
+                dup type
+                dup /arraytype ne exch
+                /packedarraytype ne
+                and
+                {
+                    exec
+                } if
+            } if
+
+            << /next step >> convertToJson
+        } {
+            << /next null >> convertToJson
+        } ifelse
+    } ifelse
+} def

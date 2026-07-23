@@ -1,0 +1,345 @@
+% 通用参数解析/验证函数
+% 调用前栈状态:
+% ... <any>_1 ... <any>_n <spec_array> parseparams
+% 其中(类BNF格式):
+% <any>         :   任意有效ps对象
+% <spec_array>  :   [<spec>*]
+% <spec>        :   <</type /stringtype <key_value>* >>
+%               |   <</type /integertype <key_value>* >>
+%               |   <</type /booleantype <key_value>* >>
+%               |   <</type /nametype <key_value>* >>
+%               |   <</type /nulltype >> % 这个分支有意义吗？待定 
+%               |   <</type /filetype <key_value>* >>
+%               |   <</type /devicetype <key_value>* >>
+%               |   <</type /realtype <key_value>* >>
+%               |   <</type /packedarraytype /specs <spec_array> <key_value>* >>
+%               |   <</type /arraytype /specs <spec_array> <key_value>* >>
+%               |   <</type /dicttype /specs << (/key <spec>)* >> <key_value>* >>
+% <key_value>    :   其他可能的适用于对相对应情况进行约束的键值对:约束可以参考json schema的设计
+% 调用后栈状态:
+%           ... <ok_any>_1 ... <ok_any>_n
+% 错误处理:
+%   若类型不匹配 → /typecheck
+%   若超出数值范围 → /rangecheck
+%   其他错误 → 适当的PostScript错误
+% 注:
+% 1. /packedarraytype、/arraytype、/dicttype的情况需要(直接;间接,即需要辅助函数)递归调用parseparams来验证嵌套的参数
+% 2. 调用签名中<any>_1 ... <any>_n的数量应与<spec_array>的长度相匹配，且顺序从前往后一一对应
+% 3. 调用者应确保在调用parseparams之前已经将参数和规范正确地压入栈中
+% 4. parseparams函数应具有良好的错误处理机制，以便在参数验证失败时提供有用的错误信息
+% 5. 该函数的实现应考虑性能和可维护性，避免过于复杂的逻辑和冗余代码
+% 6. 该函数的设计应具有一定的灵活性，以便在未来可能需要支持更多类型或更复杂的约束时能够方便地进行扩展
+% 7. 该函数的实现应遵循PostScript的编程规范和最佳实践，确保代码的清晰性和可读性
+% 8. 该函数的实现应考虑到可能的边界情况和异常情况，确保在各种输入条件下都能正确地处理参数验证
+% 9. 该函数的实现应具有良好的文档注释，说明函数的用途、参数格式、返回值以及错误处理机制，以便其他开发者能够理解和使用该函数
+% 10. 该函数的实现应考虑到可能的性能优化，例如在验证过程中避免不必要的计算或重复验证，以提高整体效率
+% 11. 对于packedarraytype、arraytype、dicttype的情况，parseparams函数应能够正确地处理嵌套的规范和参数，确保在验证过程中能够正确地递归调用自身来验证嵌套的结构
+% 12. 任意层级的参数值可以使用null进行占位表示必须进行默认值填充,此时不能视为类型错误:稍有区别的是验证packedarraytype、arraytype时参数的数量必须一致,而dicttype的参数条目缺省时与进行null占位行为一致。
+% 使用系统默认的signalerror，让错误自然传播
+
+% 简单的parseparams实现 - 直接在顶级作用域操作
+/parseparams {
+    /specs exch def
+    /len specs length def
+
+    % 立即检查参数数量（不在嵌套作用域）
+    count len ne {
+        (Error: Expected ) print len =string cvs print
+        ( arguments, but got ) print count =string cvs print
+        (\n) print
+        /rangecheck signalerror
+    } if
+
+    % 简单的栈操作 - 直接弹出和重新压入参数
+    /args len array def
+    len 1 sub -1 0 {
+        /i exch def
+        args i exch put
+    } for
+
+    % 验证每个参数
+    len 1 sub -1 0 {
+        /i exch def
+        args i get
+        specs i get
+        validate
+    } for
+
+    % 恢复参数到栈上
+    args { exch pop } forall
+} def
+
+% ============================================================
+% 辅助函数定义
+% ============================================================
+
+/validate {
+    dup type /nulltype eq {
+        pop pop exit
+    } if
+
+    {
+        % 包装验证过程
+        2 dict begin
+            /spec exch def
+            /val exch def
+
+            val type spec /type get ne {
+                (Type mismatch: expected ) print spec /type get =string cvs print
+                ( but got ) print val type =string cvs print (\n) print
+                end
+                /typecheck signalerror
+            } if
+
+            spec /type get
+            dup /dicttype eq {
+                pop val spec validate-dict
+            } {
+                dup /arraytype eq {
+                    pop val spec validate-array
+                } {
+                    dup /packedarraytype eq {
+                        pop val spec validate-packedarray
+                    } {
+                        pop val spec validate-constraints
+                    } ifelse
+                } ifelse
+            } ifelse
+        end
+    } stopped {
+        % 错误处理：直接退出
+        exit
+    } if
+} def
+
+% ------------------------------------------------------------
+/validate-constraints {
+    % 直接验证，不使用嵌套字典
+    /spec exch def
+    /val exch def
+
+    spec /minimum known {
+        val spec /minimum get lt {
+            (Value ) print val =string cvs print
+            ( is less than minimum ) print spec /minimum get =string cvs print (
+) print
+            /rangecheck signalerror
+        } if
+    } if
+
+    spec /maximum known {
+        val spec /maximum get gt {
+            (Value ) print val =string cvs print
+            ( is greater than maximum ) print spec /maximum get =string cvs print (
+) print
+            /rangecheck signalerror
+        } if
+    } if
+} def
+
+% ------------------------------------------------------------
+/validate-array {
+    {
+        <<>> begin
+            /spec exch def
+            /val exch def
+
+            val type /arraytype ne {
+                (Expected an array) print
+                end
+                /typecheck signalerror
+            } if
+
+            spec /specs known not {
+                (Missing /specs in array specification) print
+                end
+                /typecheck signalerror
+            } if
+            
+            /subspecs spec /specs get def
+
+            val length subspecs length ne {
+                (Array length mismatch: expected ) print subspecs length =string cvs print
+                ( elements, but got ) print val length =string cvs print (\n) print
+                end
+                /rangecheck signalerror
+            } if
+
+            % 验证数组元素
+            0 1 subspecs length 1 sub {
+                /idx exch def
+                val idx get
+                subspecs idx get
+                validate
+            } for
+        end
+    } stopped {
+        exit
+    } if
+} def
+
+% ------------------------------------------------------------
+/validate-packedarray {
+    2 dict begin
+        /spec exch def
+        /val exch def
+
+        val type /packedarraytype ne {
+            end
+            (Expected a packed array) /typecheck signalerror
+        } if
+
+        spec /specs known not {
+            end
+            (Missing /specs in packed array specification) /typecheck signalerror
+        } if
+        /subspecs spec /specs get def
+
+        val length subspecs length ne {
+            (Packed array length mismatch: expected ) print subspecs length =string cvs print
+            ( elements, but got ) print val length =string cvs print (
+) print
+            end
+            /rangecheck signalerror
+        } if
+
+        0 1 subspecs length 1 sub {
+            /idx exch def
+            val idx get
+            subspecs idx get
+            validate
+        } for
+    end
+} def
+
+% ------------------------------------------------------------
+/validate-dict {
+    2 dict begin
+        /spec exch def
+        /val exch def
+
+        val type /dicttype ne {
+            end
+            (Expected a dictionary) /typecheck signalerror
+        } if
+
+        spec /specs known not {
+            end
+            (Missing /specs in dictionary specification) /typecheck signalerror
+        } if
+        /subspecs spec /specs get def
+
+        subspecs {
+            2 dict begin
+                /subspec exch def
+                /key exch def
+                val key known {
+                    val key get
+                } {
+                    null
+                } ifelse
+                subspec
+            end
+            validate
+        } forall
+    end
+} def
+
+% ============================================================
+% 测试示例
+% ============================================================
+
+% 定义示例函数来展示参数验证
+/example-function {
+    {
+        % 预期参数:
+        %   - 参数1: 字符串类型 (无额外约束)
+        %   - 参数2: 整数类型 (范围 0-100)
+        %   - 参数3: 数组类型 (包含两个元素: 字符串, 实数)
+        %   - 参数4: 字典类型 (必须包含键 /name 和 /age)
+        
+        % 构建规范数组
+        [
+            << /type /stringtype >>
+            
+            << /type /integertype /minimum 0 /maximum 100 >>
+            
+            <<
+                /type /arraytype
+                /specs [
+                    << /type /stringtype >>
+                    << /type /realtype >>
+                ]
+            >>
+            
+            <<
+                /type /dicttype
+                /specs <<
+                    /name << /type /stringtype >>
+                    /age  << /type /integertype /minimum 0 /maximum 150 >>
+                >>
+            >>
+        ]
+        
+        % 调用 parseparams 验证参数
+        parseparams
+        
+        % 验证通过后，继续处理（只有验证成功才会执行到这里）
+        (Parameter validation successful! The parameter type and constraints all meet the requirements.
+) =
+        
+        % 清理栈
+        pop pop pop pop
+    } stopped {
+        % 验证失败时的处理 - 清理栈
+        count 0 ne {
+            count { pop } repeat
+        } if
+    } if
+    % 不在stopped块中返回任何值，让错误自然传播
+} def
+
+% 测试用例
+/test-valid-params {
+    (--- 测试1: 正确参数 ---
+) print
+    (测试字符串)               % 参数1: 字符串
+    50                         % 参数2: 整数 50
+    [ (hello) 3.14 ]           % 参数3: 数组
+    << /name (张三) /age 25 >> % 参数4: 字典
+    example-function
+} def
+
+/test-invalid-type {
+    (--- 测试2: 类型错误 ---
+) print
+    (测试字符串)
+    50.5                       % 错误: 应为整数，实际为实数
+    [ (hello) 3.14 ]
+    << /name (李四) /age 25 >>
+    example-function           % 将抛出 /typecheck 错误
+} def
+
+/test-range-error {
+    (--- Test 3: Value Out of Range ---
+) print
+    (测试字符串)
+    200                        % 错误: 超出最大值 100
+    [ (hello) 3.14 ]
+    << /name (王五) /age 25 >>
+    example-function           % 将抛出 /rangecheck 错误
+} def
+
+/test-array-length {
+    (--- Test 4: Array length mismatch ---
+) print
+    (测试字符串)
+    50
+    [ (hello) 3.14 (extra) ]   % 错误: 数组长度为 3，规范要求 2
+    << /name (赵六) /age 25 >>
+    example-function           % 将抛出 /rangecheck 错误
+} def
+
+% 注意：由于此文件可能在其他文件被引入时执行测试，
+% 建议在实际使用时注释掉或移除测试函数调用，
+% 或者将测试单独放在独立的测试文件中。

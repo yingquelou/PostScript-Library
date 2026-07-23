@@ -1,0 +1,33 @@
+0 0 moveto
+2 dup scale
+100 100 translate
+<<
+    /Font /STKaiti-Regular-UniGB-UTF8-H findfont
+    /FormType 1
+    /BBox [0 0 80 dup 2 0.5 exp mul floor]
+    /Matrix  matrix 
+    /sourceString 
+    (作品讲述了地球人类文明和三体文明的信息交流、生死搏杀及两个文明在宇宙中的兴衰历程。《三体》的文本叙事在“后人类”的思考上有着重大突破，构建了科学与文学的互动范式，将道德内涵引入对科技的辩证思考中，并以文学手段在文化语境中对科技进行大胆假设和重构，但科技核心只是一个叙事跳板，是完成现实超越的重要媒介，也是人类命运共同体书写的重要工具。《三体》最吸引人的地方在于通过对人类中心主义的解构，继而完成对人与自然、动物之间的伦理反思与文学表达，最终指向去人类中心化的思想内核。)
+    /PaintProc {
+        begin
+            <<>> begin
+                Font setfont
+                /curx 0 def
+                BBox dup 
+                2 get /width exch def
+                3 get /height exch def
+                /buffer 1 string def
+                0 height 1 sub moveto
+                {
+                    pop pop
+                    currentpoint 1 index width ge {
+                        1 sub 0 exch moveto pop
+                    } {pop pop} ifelse
+                    buffer exch 0 exch put
+                    buffer [1 0] xyshow
+                }
+                sourceString cshow
+            end
+        end
+    }
+>> execform

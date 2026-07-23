@@ -1,0 +1,181 @@
+/pdf2dict {
+% PDF to dictionary converter
+% <filepath> : <dicttype>
+<<
+    /Objects <<>>
+    /Xref <<>>
+>> begin
+    /currentpdf exch def
+    currentpdf (.) rsearch {
+        exch pop exch pop
+    } if
+    /prefix exch def
+
+    /signalerror
+        errordict /stackunderflow get 1 get
+    def
+
+    /register {
+        % 注册识别好的obj
+        % num gen obj
+        <<>> begin
+            /curObj exch def
+            /gen exch def
+            /num exch def
+            Objects num known {
+                Objects num get
+                dup gen known {
+                    [num gen end /obj_redefinition] signalerror
+                }if
+                gen curObj put
+            }{
+                Objects num << gen curObj >> put
+            }ifelse
+        end
+    }def
+
+    /obj {
+        % pdf关键字实现
+        <<>> begin
+        [3 1 roll]
+        /id exch def
+        mark
+    }def
+    /endobj {
+        % pdf关键字实现
+        counttomark 1 ne {
+          ] [id aload pop /obj /limitcheck] signalerror
+        } if
+        id aload pop end 3 -1 roll register pop
+    }def
+    /decodeStream {
+        <<
+            /knownGet  {
+                % <dict> <key>
+                2 copy known {
+                    get true
+                } bind  {
+                    pop pop false
+                } bind  ifelse
+            } bind executeonly
+            /extratParam {
+                dup 2 index exch knownGet {
+                    dup type /arraytype eq {def} {
+                        [exch] def
+                    } ifelse
+                } {[] def} ifelse
+            } bind executeonly
+        >> begin
+            % stream-dict
+            /Filter extratParam
+            /DecodeParms extratParam pop
+            DecodeParms length 0 eq {
+                Filter length array
+                /DecodeParms exch def
+            } if
+            0 1 Filter length 1 sub {
+                /idx exch def
+                DecodeParms idx get dup null eq {
+                    pop
+                } if Filter idx get filter
+            } for
+        end
+    } def
+    /stream {
+        % pdf关键字实现
+        <<>> begin
+            currentfile 1 (endstream) /SubFileDecode filter
+            1 index decodeStream
+            /in exch def
+            % strJoin源自同目录string.ps
+            [prefix (_) id {
+                dup 0 gt {
+                    dup log cvi 1 add string cvs
+                } {
+                    pop (0)
+                } ifelse
+            } forall (_) exch (.bin)] () strJoin
+            2 copy /stream exch put
+            (w) file /out exch def
+            {
+                in read {
+                    out exch write
+                }{exit}ifelse
+            }loop
+            out dup flushfile closefile
+        end
+    }def
+    /endstream {
+        % pdf关键字实现:仅标记即可
+    }def
+    /R {
+        % pdf关键字实现
+        <<>> begin
+        [ 3 1 roll] /R exch def
+        currentdict
+        end
+    }def
+    /xref {
+        % pdf关键字实现:仅标记即可
+    }def
+    /checkXrefHeader {
+        % 交叉引用表解析辅助函数
+        % 识别到表头时的准备工作
+        count 3 gt
+        {
+            4 copy true
+            4 {
+                exch type /integertype eq and
+            }repeat
+            {
+                <<>> begin
+                4 2 roll
+                /number exch def
+                /startIndex exch def
+                mark 3 1 roll
+            }if
+        }if
+        2 array astore
+    }def
+    /storage {
+        % 交叉引用表解析辅助函数
+        % 子表完整识别时保存子表
+        counttomark number eq {]
+            Xref [startIndex number] end 3 -1 roll put
+        }if
+    }def
+    /f {
+        % pdf关键字实现
+        checkXrefHeader
+        <<>> begin
+        /f exch def
+        currentdict
+        end
+        storage
+    }def
+    /n {
+        % pdf关键字实现
+        checkXrefHeader
+        <<>> begin
+        /n exch def
+        currentdict
+        end
+        storage
+    }def
+    % pdf关键字实现
+    /trailer {/trailer}def
+    /startxref {/startxref}def
+    % 开始正式处理 
+    /input currentpdf (r) file def
+    input token {
+        input run
+        input closefile
+        /objs Objects
+        Xref dup length 0 gt {
+        /xref exch
+        }{pop}ifelse
+        count array astore
+        << exch aload pop >>
+    }if
+end
+}def

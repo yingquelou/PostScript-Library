@@ -1,0 +1,97 @@
+/convertToJson {
+<<>> begin
+    /stdout (%stdout) (w) file def
+
+    /set <<>> def
+    set dup 0 put
+    /inset {
+        % (<dict>|<array>|<packedarray>)
+        dup set exch known {
+            pop true
+        } bind  {
+            set exch 0 put false
+        } bind  ifelse
+    } bind  def
+    /knownGet  {
+        % <dict> <key>
+        2 copy known {
+            get true
+        } bind  {
+            pop pop false
+        } bind  ifelse
+    } bind  def
+    <<>> begin
+    /dicttype {
+        dup inset {
+            ("$$dict$$") =
+        } bind  {
+            dup rcheck{<<>> begin
+                /comma false def
+                ({) =
+                ("dict":) =
+                ([) =
+                {
+                    comma {
+                        (,) =
+                    } bind  {
+                        /comma true def
+                    } bind  ifelse
+                    exch executor
+                    (,) = executor
+                } bind  forall (]}) =
+            end} {
+                pop ("-dict-") =
+            } ifelse
+        } bind  ifelse
+    } bind  def
+    /arraytype {
+        dup inset {
+            ("$$array$$") =
+        } bind  {
+            dup rcheck{<<>> begin
+                /comma false def
+                ([) =
+                {
+                    comma {
+                        (,) =
+                    } bind  {
+                        /comma true def
+                    } bind  ifelse
+                    executor
+                } bind  forall (]) =
+            end} {
+               pop  ("-array-") =
+            } ifelse
+        } bind  ifelse
+    } bind  def
+    /packedarraytype {selector /arraytype get exec} bind  def
+    /nulltype {==} bind  def
+    /nametype {
+            ("/) print
+        dup length string cvs print
+        (") print
+    } bind  def
+    /stringtype {
+        dup rcheck {
+            ("<) print
+            stdout exch writehexstring
+            (>") print
+        } {
+           pop ("-string-") =only
+        } ifelse
+    } bind  def
+    /marktype {("mark") =} def
+    currentdict
+    end /selector exch def
+    /executor {
+        dup type selector exch knownGet {
+            exec
+        } bind  { 
+            (") print
+            =only
+            (") print
+         } bind  ifelse
+    } bind  def
+    executor
+end
+} bind  def

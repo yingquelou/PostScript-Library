@@ -1,0 +1,18 @@
+<<>> begin
+    /buffer 256 string def
+    <<
+        (*) {
+            cvn dup /Category findresource
+        } buffer /Category resourceforall
+    >>
+end /.res exch def
+/switch <<
+    /dicttype 1
+    /packedarraytype 1
+    /arraytype 1
+>> def
+/execute {
+    dup type switch exch known not {
+        exec
+    } if
+} def

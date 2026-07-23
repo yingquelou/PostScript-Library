@@ -1,0 +1,12 @@
+% sg
+/buffer 256 string def
+currentpagedevice /PageSize get ==
+(*UTF8*) {
+    12 421 moveto
+    (\() show
+    dup show
+    (\)) show
+    cvn 12 selectfont
+    (你好) show
+    showpage
+} buffer /Font resourceforall

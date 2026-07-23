@@ -1,0 +1,304 @@
+/signalerror where {
+    pop
+} {
+   /signalerror {
+    errordict /rangecheck get 1 get exec
+} def
+    
+} ifelse
+    
+
+% 通用参数解析/验证函数（最终稳定版 - 修正参数收集顺序）
+/parseparams {
+    << >> begin
+        /specs exch def
+        /len specs length def
+
+        % 检查参数数量
+        count len ne {
+            (Error: Expected ) print len =string cvs print
+            ( arguments, but got ) print count =string cvs print
+            (\n) print
+            /rangecheck signalerror
+        } if
+
+        % 将栈上所有参数按正确顺序收集到数组中
+        /args len array def
+        len 1 sub -1 0 {
+            /i exch def
+            args i 3 -1 roll put
+        } for
+
+        % 逐一验证数组中的参数（此时 args[0] 为第一个参数）
+        0 1 len 1 sub {
+            /i exch def
+            args i get
+            specs i get
+            validate
+        } for
+
+        % 验证通过，将参数重新压回栈上（恢复原始顺序）
+        args { } forall
+    end
+} def
+
+% ------------------------------------------------------------
+/validate {
+    dup type /nulltype eq {
+        pop pop exit
+    } if
+
+    2 dict begin
+        /spec exch def
+        /val exch def
+
+        val type spec /type get ne {
+            (Type mismatch: expected ) print spec /type get =string cvs print
+            ( but got ) print val type =string cvs print (\n) print
+            /typecheck signalerror
+        } if
+
+        spec /type get
+        dup /dicttype eq {
+            pop val spec validate-dict
+        } {
+            dup /arraytype eq {
+                pop val spec validate-array
+            } {
+                dup /packedarraytype eq {
+                    pop val spec validate-packedarray
+                } {
+                    pop val spec validate-constraints
+                } ifelse
+            } ifelse
+        } ifelse
+    end
+} def
+
+% ------------------------------------------------------------
+/validate-constraints {
+    2 dict begin
+        /spec exch def
+        /val exch def
+
+        spec /minimum known {
+            val spec /minimum get lt {
+                (Value ) print val =string cvs print
+                ( is less than minimum ) print spec /minimum get =string cvs print (\n) print
+                /rangecheck signalerror
+            } if
+        } if
+
+        spec /maximum known {
+            val spec /maximum get gt {
+                (Value ) print val =string cvs print
+                ( is greater than maximum ) print spec /maximum get =string cvs print (\n) print
+                /rangecheck signalerror
+            } if
+        } if
+    end
+} def
+
+% ------------------------------------------------------------
+/validate-array {
+    <<>> begin
+        /spec exch def
+        /val exch def
+
+        val type /arraytype ne {
+            (Expected an array) /typecheck signalerror
+        } if
+
+        spec /specs known not {
+            (Missing /specs in array specification) /typecheck signalerror
+        } if
+        /subspecs spec /specs get def
+
+        val length subspecs length ne {
+            (Array length mismatch: expected ) print subspecs length =string cvs print
+            ( elements, but got ) print val length =string cvs print (\n) print
+            /rangecheck signalerror
+        } if
+
+        0 1 subspecs length 1 sub {
+            /idx exch def
+            val idx get
+            subspecs idx get
+            validate
+        } for
+    end
+} def
+
+% ------------------------------------------------------------
+/validate-packedarray {
+    2 dict begin
+        /spec exch def
+        /val exch def
+
+        val type /packedarraytype ne {
+            (Expected a packed array) /typecheck signalerror
+        } if
+
+        spec /specs known not {
+            (Missing /specs in packed array specification) /typecheck signalerror
+        } if
+        /subspecs spec /specs get def
+
+        val length subspecs length ne {
+            (Packed array length mismatch: expected ) print subspecs length =string cvs print
+            ( elements, but got ) print val length =string cvs print (\n) print
+            /rangecheck signalerror
+        } if
+
+        0 1 subspecs length 1 sub {
+            /idx exch def
+            val idx get
+            subspecs idx get
+            validate
+        } for
+    end
+} def
+
+% ------------------------------------------------------------
+/validate-dict {
+    2 dict begin
+        /spec exch def
+        /val exch def
+
+        val type /dicttype ne {
+            (Expected a dictionary) /typecheck signalerror
+        } if
+
+        spec /specs known not {
+            (Missing /specs in dictionary specification) /typecheck signalerror
+        } if
+        /subspecs spec /specs get def
+
+        subspecs {
+            2 dict begin
+                /subspec exch def
+                /key exch def
+                val key known {
+                    val key get
+                } {
+                    null
+                } ifelse
+                subspec
+            end
+            validate
+        } forall
+    end
+} def
+
+% ============================================================
+% 示例：使用 parseparams 验证函数参数
+% ============================================================
+
+% 1. 定义一个带参数验证的示例函数
+/myfunction {
+    % 预期参数：
+    %   - 参数1: 字符串 (无额外约束)
+    %   - 参数2: 整数 (范围 0-100)
+    %   - 参数3: 数组 (包含两个元素: 字符串, 实数)
+    %   - 参数4: 字典 (必须包含键 /name (字符串) 和 /age (整数))
+    
+    % 构建规范数组
+    [
+        % 参数1: 字符串类型
+        << /type /stringtype >>
+        
+        % 参数2: 整数类型，带数值范围约束
+        << /type /integertype /minimum 0 /maximum 100 >>
+        
+        % 参数3: 数组类型，内部元素规范
+        <<
+            /type /arraytype
+            /specs [
+                << /type /stringtype >>
+                << /type /realtype >>
+            ]
+        >>
+        
+        % 参数4: 字典类型，指定键及对应的规范
+        <<
+            /type /dicttype
+            /specs <<
+                /name << /type /stringtype >>
+                /age  << /type /integertype /minimum 0 /maximum 150 >>
+            >>
+        >>
+    ]
+    
+    % 调用 parseparams 验证当前栈上的 4 个参数
+    parseparams
+    
+    % 验证通过后，正常执行函数逻辑（此处仅为演示）
+    (All parameters validated successfully!\n) print
+    
+    % 可选：将参数弹出处理（由于 parseparams 保留了参数在栈上）
+    % 实际函数中可继续进行业务操作
+    pop pop pop pop
+} def
+
+% ------------------------------------------------------------
+% 测试1: 正确参数调用
+(--- Test 1: Valid parameters ---\n) print
+(String1)                    % 参数1: 字符串
+50                           % 参数2: 整数 50
+[ (hello) 3.14 ]             % 参数3: 数组 [字符串, 实数]
+<< /name (Alice) /age 30 >>  % 参数4: 字典
+myfunction
+
+% ------------------------------------------------------------
+% 测试2: 类型错误 - 参数2 应为整数但提供了实数
+(--- Test 2: Type mismatch (integer expected, got real) ---\n) print
+(String1)
+50.5                         % 错误: 整数期望，实际为实数
+[ (hello) 3.14 ]
+<< /name (Alice) /age 30 >>
+myfunction                   % 将抛出 /typecheck 错误
+
+% ------------------------------------------------------------
+% 测试3: 数值范围错误 - 参数2 超出最大值 100
+(--- Test 3: Range error (value > 100) ---\n) print
+(String1)
+150                          % 错误: 超过最大值 100
+[ (hello) 3.14 ]
+<< /name (Alice) /age 30 >>
+myfunction                   % 将抛出 /rangecheck 错误
+
+% ------------------------------------------------------------
+% 测试4: 数组长度不匹配 - 参数3 应有2个元素，但提供了3个
+(--- Test 4: Array length mismatch ---\n) print
+(String1)
+50
+[ (hello) 3.14 (extra) ]     % 错误: 数组长度为 3，规范要求 2
+<< /name (Alice) /age 30 >>
+myfunction                   % 将抛出 /rangecheck 错误
+
+% ------------------------------------------------------------
+% 测试5: 字典缺少键（将使用 null 占位，不报错）
+(--- Test 5: Dictionary missing key (null placeholder, valid) ---\n) print
+(String1)
+50
+[ (hello) 3.14 ]
+<< /name (Bob) >>            % 缺少 /age 键，验证时视为 null，通过
+myfunction
+
+% ------------------------------------------------------------
+% 测试6: 嵌套结构验证 - 参数3 数组内第二个元素类型错误
+(--- Test 6: Nested type error in array ---\n) print
+(String1)
+50
+[ (hello) 42 ]               % 错误: 第二个元素应为实数，实际为整数
+<< /name (Alice) /age 30 >>
+myfunction                   % 将抛出 /typecheck 错误
+
+% ------------------------------------------------------------
+% 测试7: 使用 null 占位符 - 在顶层参数中使用 null
+(--- Test 7: Top-level null placeholder (valid) ---\n) print
+(String1)
+null                         % null 占位，验证跳过
+[ (hello) 3.14 ]
+<< /name (Alice) /age 30 >>
+myfunction
